@@ -112,6 +112,21 @@ def _npm_entry(exe: str) -> str | None:
     return str(script) if script.is_file() else None
 
 
+def _node() -> str | None:
+    """A runnable ``node``: never the copy packaged under WindowsApps.
+
+    ``shutil.which("node")`` can resolve to ``C:\\Program Files\\WindowsApps\\…`` — the runtime
+    Hermes ships inside its MSIX package. A process without that package's identity cannot start
+    it (WinError 5, "Access is denied"), which reads exactly like the npm-shim failure above while
+    having nothing to do with it. Prefer any node outside those directories.
+    """
+    found = shutil.which("node", path=_search_path())
+    if found and "windowsapps" not in str(found).lower():
+        return found
+    entries = [p for p in _search_path().split(os.pathsep) if p and "windowsapps" not in p.lower()]
+    return shutil.which("node", path=os.pathsep.join(entries)) or found
+
+
 def cli_argv(args: list[str]) -> list[str]:
     """The full command line for one CLI call: shim-free where a shim cannot be spawned."""
     exe = cli_path()
@@ -119,7 +134,7 @@ def cli_argv(args: list[str]) -> list[str]:
         raise MonidError("CLI_MISSING", "The monid CLI is not installed.")
     entry = _npm_entry(exe)
     if entry:
-        node = shutil.which("node", path=_search_path())
+        node = _node()
         if node:
             return [node, entry, *args]
     return [str(exe), *args]

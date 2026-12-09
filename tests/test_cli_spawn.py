@@ -102,6 +102,26 @@ class Spawn(unittest.TestCase):
                 core.cli_argv(["balance"])
         self.assertEqual(caught.exception.code, "CLI_MISSING")
 
+    def test_the_packaged_node_is_skipped(self):
+        def fake_which(name, path=None):
+            if name != "node":
+                return None
+            if "WindowsApps" in (path or ""):
+                return r"C:\Program Files\WindowsApps\pkg\node.EXE"
+            return r"C:\Program Files\nodejs\node.exe"
+
+        with mock.patch.object(core.shutil, "which", side_effect=fake_which):
+            self.assertEqual(core._node(), r"C:\Program Files\nodejs\node.exe")
+
+    def test_a_node_outside_the_package_is_used_as_it_is(self):
+        with mock.patch.object(core.shutil, "which", return_value="/usr/local/bin/node"):
+            self.assertEqual(core._node(), "/usr/local/bin/node")
+
+    def test_the_packaged_node_is_the_last_resort(self):
+        packaged = r"C:\Program Files\WindowsApps\pkg\node.EXE"
+        with mock.patch.object(core.shutil, "which", return_value=packaged):
+            self.assertEqual(core._node(), packaged)
+
     def test_cli_spends_the_same_command_line(self):
         root = self.package({"monid": "dist/index.js"})
         seen = {}
